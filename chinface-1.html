@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Chinface — the forehead guessing game</title>
+<style>
+  :root{
+    --ink:#1c1a17;
+    --paper:#f7f1e4;
+    --panel:#fffdf7;
+    --line:#1c1a17;
+    --sun:#f4b93a;
+    --clay:#d9603b;
+    --sage:#5f7a5a;
+    --plum:#6a5495;
+    --ok:#4c8a5e;
+    --skip:#c14848;
+    --shadow: 4px 4px 0 var(--ink);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color: transparent;}
+  html,body{
+    margin:0; padding:0; height:100%;
+    background:var(--paper);
+    color:var(--ink);
+    font-family: 'Georgia', 'Iowan Old Style', serif;
+    overscroll-behavior:none;
+    user-select:none;
+    -webkit-user-select:none;
+  }
+  body{
+    display:flex; flex-direction:column; align-items:center;
+    min-height:100vh;
+    padding:20px 16px 40px;
+  }
+  h1.brand{
+    font-family: 'Baskerville', Georgia, serif;
+    font-weight:700;
+    font-size:38px;
+    letter-spacing:-0.5px;
+    margin:6px 0 2px;
+    display:flex; align-items:center; gap:10px;
+  }
+  h1.brand .mark{
+    display:inline-block;
+    width:34px; height:34px;
+    background:var(--clay);
+    border:3px solid var(--ink);
+    border-radius:50%;
+    position:relative;
+  }
+  h1.brand .mark::after{
+    content:"";
+    position:absolute; inset:8px;
+    border:3px solid var(--ink);
+    border-radius:50%;
+    border-top-color:transparent;
+    border-right-color:transparent;
+    transform:rotate(20deg);
+  }
+  .tagline{
+    font-size:13px;
+    letter-spacing:2px;
+    text-transform:uppercase;
+    color:#6b6559;
+    margin-bottom:24px;
+    font-family: Georgia, serif;
+  }
+  .screen{ width:100%; max-width:420px; }
+
+  /* Cards / panels */
+  .panel{
+    background:var(--panel);
+    border:3px solid var(--ink);
+    border-radius:18px;
+    box-shadow:var(--shadow);
+    padding:20px;
+    margin-bottom:16px;
+  }
+  .panel h2{
+    margin:0 0 4px;
+    font-size:20px;
+  }
+  .panel p.sub{
+    margin:0 0 16px;
+    color:#6b6559;
+    font-size:14px;
+  }
+
+  /* Deck grid */
+  .deck-grid{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .deck{
+    border:3px solid var(--ink);
+    border-radius:14px;
+    padding:16px 12px;
+    text-align:center;
+    cursor:pointer;
+    background:var(--panel);
+    box-shadow:3px 3px 0 var(--ink);
+    transition:transform .08s ease;
+  }
+  .deck:active{ transform:translate(2px,2px); box-shadow:1px 1px 0 var(--ink); }
+  .deck.selected{ background:var(--sun); }
+  .deck .emoji-swap{ font-size:26px; display:block; margin-bottom:6px; }
+  .deck .name{ font-weight:700; font-size:15px; }
+  .deck .count{ font-size:11px; color:#6b6559; margin-top:2px; }
+
+  textarea, input[type=text]{
+    width:100%;
+    border:2px solid var(--ink);
+    border-radius:10px;
+    padding:10px 12px;
+    font-family:inherit;
+    font-size:14px;
+    background:#fff;
+    resize:vertical;
+  }
+  label.field-label{
+    display:block;
+    font-size:12px;
+    text-transform:uppercase;
+    letter-spacing:1px;
+    color:#6b6559;
+    margin:14px 0 6px;
+  }
+
+  button.big{
+    width:100%;
+    padding:16px;
+    font-size:17px;
+    font-weight:700;
+    font-family:inherit;
+    border:3px solid var(--ink);
+    border-radius:14px;
+    background:var(--clay);
+    color:#fff;
+    box-shadow:var(--shadow);
+    cursor:pointer;
+    margin-top:6px;
+  }
+  button.big:active{ transform:translate(3px,3px); box-shadow:1px 1px 0 var(--ink); }
+  button.big.secondary{ background:var(--panel); color:var(--ink); }
+  button.big.sage{ background:var(--sage); }
+  button.big:disabled{ opacity:.45; cursor:not-allowed; }
+
+  .players-row{ display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:10px;}
+  .stepper{ display:flex; align-items:center; gap:14px; }
+  .stepper button{
+    width:38px; height:38px; border-radius:50%;
+    border:2px solid var(--ink); background:#fff;
+    font-size:18px; font-weight:700; cursor:pointer;
+  }
+  .stepper .val{ font-size:22px; font-weight:700; min-width:20px; text-align:center; }
+
+  /* Passer screen */
+  .passer{ text-align:center; padding:40px 0; }
+  .passer .icon{ font-size:52px; margin-bottom:6px; }
+  .passer h2{ font-size:24px; margin:6px 0; }
+  .passer p{ color:#6b6559; font-size:14px; line-height:1.6; }
+  .avatar-name{
+    display:inline-block; margin-top:10px; padding:8px 18px;
+    border:3px solid var(--ink); border-radius:999px;
+    background:var(--sun); font-weight:700; font-size:16px;
+    box-shadow:3px 3px 0 var(--ink);
+  }
+
+  /* Game (forehead) screen */
+  .game-wrap{
+    position:fixed; inset:0;
+    display:flex; flex-direction:column;
+    align-items:center; justify-content:center;
+    transition:background .12s ease;
+    z-index:50;
+  }
+  .game-wrap.state-neutral{ background:var(--paper); }
+  .game-wrap.state-correct{ background:var(--ok); }
+  .game-wrap.state-skip{ background:var(--skip); }
+  .game-top{
+    position:absolute; top:18px; left:0; right:0;
+    display:flex; justify-content:space-between; align-items:center;
+    padding:0 20px;
+  }
+  .timer-pill{
+    font-size:15px; font-weight:700;
+    background:var(--ink); color:#fff;
+    padding:8px 16px; border-radius:999px;
+    min-width:64px; text-align:center;
+  }
+  .score-pill{
+    font-size:15px; font-weight:700;
+    background:#fff; color:var(--ink);
+    border:2px solid var(--ink);
+    padding:8px 16px; border-radius:999px;
+  }
+  .word-display{
+    font-size:15vw;
+    max-font-size:64px;
+    font-weight:700;
+    text-align:center;
+    padding:0 24px;
+    line-height:1.1;
+    word-break:break-word;
+  }
+  .word-hint{
+    font-size:13px; letter-spacing:2px; text-transform:uppercase;
+    color:#6b6559; margin-bottom:6px;
+  }
+  .game-wrap.state-correct .word-display,
+  .game-wrap.state-skip .word-display{ color:#fff; }
+  .game-wrap.state-correct .word-hint,
+  .game-wrap.state-skip .word-hint{ color:rgba(255,255,255,.8); }
+
+  .manual-controls{
+    position:absolute; bottom:26px; left:0; right:0;
+    display:flex; gap:14px; padding:0 20px;
+  }
+  .manual-controls button{
+    flex:1; padding:16px 0; border-radius:14px;
+    border:3px solid var(--ink); font-weight:700; font-size:15px;
+    cursor:pointer;
+  }
+  .btn-skip{ background:#fff; color:var(--ink); }
+  .btn-correct{ background:var(--ink); color:#fff; }
+
+  .tilt-banner{
+    position:absolute; bottom:100px; left:0; right:0;
+    text-align:center; font-size:12px; color:#6b6559;
+    padding:0 30px;
+  }
+
+  /* results */
+  .results-word{
+    display:flex; justify-content:space-between; align-items:center;
+    padding:8px 0; border-bottom:1px dashed #d8d2c4; font-size:15px;
+  }
+  .results-word:last-child{ border-bottom:none; }
+  .tag{ font-size:11px; font-weight:700; padding:3px 10px; border-radius:999px; }
+  .tag.ok{ background:#e2efe2; color:var(--ok); }
+  .tag.skip{ background:#f6e0e0; color:var(--skip); }
+  .leaderboard-row{
+    display:flex; justify-content:space-between; align-items:center;
+    padding:10px 4px; font-size:16px;
+  }
+  .leaderboard-row + .leaderboard-row{ border-top:2px solid var(--ink); }
+  .leaderboard-row .rank{ font-weight:700; margin-right:10px; }
+  .leaderboard-row .pts{ font-weight:700; }
+
+  .hidden{ display:none !important; }
+  .sr-only{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); }
+</style>
+</head>
+<body>
+
+<h1 class="brand"><span class="mark"></span>Chinface</h1>
+<p class="tagline">hold it. shout it. tilt it.</p>
+
+<div class="screen">
+
+  <!-- SETUP SCREEN -->
+  <div id="setup-screen">
+    <div class="panel">
+      <h2>Pick a deck</h2>
+      <p class="sub">Choose what everyone will be shouting about.</p>
+      <div class="deck-grid" id="deck-grid"></div>
+
+      <div id="custom-deck-box" class="hidden">
+        <label class="field-label">Your words (comma or line separated)</label>
+        <textarea id="custom-words" rows="4" placeholder="Volcano, Dumbledore, Roller skates, Taylor Swift..."></textarea>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Round length</h2>
+      <div class="players-row">
+        <span class="sub" style="margin:0;">Seconds per turn</span>
+        <div class="stepper">
+          <button id="time-minus" type="button">−</button>
+          <span class="val" id="time-val">60</span>
+          <button id="time-plus" type="button">+</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Who's playing</h2>
+      <p class="sub">Enter names in turn order (or leave blank and just pass the phone).</p>
+      <div id="players-list"></div>
+      <button class="big secondary" id="add-player" type="button" style="margin-top:10px;">+ Add player</button>
+    </div>
+
+    <button class="big" id="start-game" type="button">Start game</button>
+  </div>
+
+  <!-- PASSER SCREEN -->
+  <div id="passer-screen" class="hidden">
+    <div class="panel passer">
+      <div class="icon">📱</div>
+      <h2>Pass the phone to</h2>
+      <div class="avatar-name" id="passer-name">Player 1</div>
+      <p>Hold the phone flat against your forehead, screen facing your teammates. They'll give clues — you guess!</p>
+      <button class="big" id="ready-btn" type="button">I'm ready — start my turn</button>
+    </div>
+  </div>
+
+  <!-- GAME SCREEN (forehead mode, fullscreen) -->
+  <div id="game-screen" class="game-wrap state-neutral hidden">
+    <h2 class="sr-only">Forehead guessing round in progress</h2>
+    <div class="game-top">
+      <div class="score-pill" id="live-score">0 pts</div>
+      <div class="timer-pill" id="live-timer">60</div>
+    </div>
+    <div class="word-hint" id="live-guesser">guessing</div>
+    <div class="word-display" id="live-word">—</div>
+    <div class="tilt-banner" id="tilt-banner">Tilt phone down = correct · tilt up = skip</div>
+    <div class="manual-controls">
+      <button class="btn-skip" id="skip-btn" type="button">Skip</button>
+      <button class="btn-correct" id="correct-btn" type="button">Got it!</button>
+    </div>
+  </div>
+
+  <!-- TURN RESULTS SCREEN -->
+  <div id="turn-results-screen" class="hidden">
+    <div class="panel">
+      <h2 id="turn-results-title">Nice round!</h2>
+      <p class="sub" id="turn-results-sub"></p>
+      <div id="turn-results-words"></div>
+    </div>
+    <button class="big" id="next-turn-btn" type="button">Pass to next player</button>
+  </div>
+
+  <!-- FINAL LEADERBOARD -->
+  <div id="final-screen" class="hidden">
+    <div class="panel">
+      <h2>Final scores</h2>
+      <p class="sub">Great game.</p>
+      <div id="leaderboard"></div>
+    </div>
+    <button class="big" id="play-again-btn" type="button">Play again</button>
+    <button class="big secondary" id="new-game-btn" type="button">New game / new deck</button>
+  </div>
+
+</div>
+
+<script>
+(function(){
+
+  var DECKS = {
+    movies: {
+      name: "Movies", icon: "🎬",
+      words: ["Titanic","Jaws","Frozen","Inception","The Matrix","Shrek","Jurassic Park","Rocky","Grease","Avatar","The Lion King","Toy Story","Home Alone","Finding Nemo","Star Wars","Ghostbusters","The Godfather","Up","Moana","Jumanji"]
+    },
+    animals: {
+      name: "Animals", icon: "🦓",
+      words: ["Kangaroo","Octopus","Penguin","Elephant","Flamingo","Cheetah","Sloth","Peacock","Hedgehog","Platypus","Giraffe","Otter","Chameleon","Koala","Walrus","Ostrich","Raccoon","Jellyfish","Armadillo","Toucan"]
+    },
+    celebs: {
+      name: "Famous people", icon: "⭐",
+      words: ["Taylor Swift","Albert Einstein","Beyoncé","Shakespeare","Cleopatra","Elon Musk","Serena Williams","Michael Jackson","Oprah Winfrey","Leonardo da Vinci","Lionel Messi","Marilyn Monroe","Barack Obama","Freddy Mercury","Charlie Chaplin"]
+    },
+    actions: {
+      name: "Actions & verbs", icon: "🤸",
+      words: ["Sleepwalking","Juggling","Sneezing","Ice skating","Surfing","Milking a cow","Painting a fence","Playing violin","Doing yoga","Riding a horse","Fishing","Baking a cake","Bowling","Skydiving","Rowing a boat"]
+    },
+    custom: { name: "Your own", icon: "✏️", words: [] }
+  };
+
+  var state = {
+    deckKey: null,
+    words: [],
+    seconds: 60,
+    players: ["Player 1", "Player 2"],
+    scores: {},
+    currentPlayerIdx: 0,
+    round: 1,
+    deck: [],
+    turnResults: [],
+    timerId: null,
+    timeLeft: 60,
+    tiltMode: "neutral",
+    lastTiltAction: 0,
+    orientationEnabled: false
+  };
+
+  function $(id){ return document.getElementById(id); }
+  function show(id){ $(id).classList.remove("hidden"); }
+  function hide(id){ $(id).classList.add("hidden"); }
+
+  // ---------- SETUP: deck grid ----------
+  var deckGrid = $("deck-grid");
+  Object.keys(DECKS).forEach(function(key){
+    var d = DECKS[key];
+    var el = document.createElement("div");
+    el.className = "deck";
+    el.dataset.key = key;
+    el.innerHTML = '<span class="emoji-swap">'+d.icon+'</span><span class="name">'+d.name+'</span><span class="count">'+(key==="custom" ? "type below" : d.words.length+" words")+'</span>';
+    el.addEventListener("click", function(){
+      document.querySelectorAll(".deck").forEach(function(x){ x.classList.remove("selected"); });
+      el.classList.add("selected");
+      state.deckKey = key;
+      if(key === "custom"){ show("custom-deck-box"); } else { hide("custom-deck-box"); }
+    });
+    deckGrid.appendChild(el);
+  });
+  // default select movies
+  deckGrid.querySelector('[data-key="movies"]').click();
+
+  // ---------- SETUP: timer stepper ----------
+  $("time-minus").addEventListener("click", function(){
+    state.seconds = Math.max(30, state.seconds - 15);
+    $("time-val").textContent = state.seconds;
+  });
+  $("time-plus").addEventListener("click", function(){
+    state.seconds = Math.min(120, state.seconds + 15);
+    $("time-val").textContent = state.seconds;
+  });
+
+  // ---------- SETUP: players ----------
+  function renderPlayers(){
+    var wrap = $("players-list");
+    wrap.innerHTML = "";
+    state.players.forEach(function(name, i){
+      var row = document.createElement("div");
+      row.style.display = "flex";
+      row.style.gap = "8px";
+      row.style.marginBottom = "8px";
+      var input = document.createElement("input");
+      input.type = "text";
+      input.value = name;
+      input.placeholder = "Player " + (i+1);
+      input.addEventListener("input", function(){ state.players[i] = input.value || ("Player " + (i+1)); });
+      row.appendChild(input);
+      if(state.players.length > 2){
+        var rm = document.createElement("button");
+        rm.type = "button";
+        rm.textContent = "✕";
+        rm.style.cssText = "border:2px solid var(--ink); background:#fff; border-radius:10px; width:40px; cursor:pointer; font-weight:700;";
+        rm.addEventListener("click", function(){ state.players.splice(i,1); renderPlayers(); });
+        row.appendChild(rm);
+      }
+      wrap.appendChild(row);
+    });
+  }
+  renderPlayers();
+  $("add-player").addEventListener("click", function(){
+    if(state.players.length >= 12) return;
+    state.players.push("Player " + (state.players.length + 1));
+    renderPlayers();
+  });
+
+  // ---------- START GAME ----------
+  function shuffle(arr){
+    var a = arr.slice();
+    for(var i=a.length-1;i>0;i--){
+      var j = Math.floor(Math.random()*(i+1));
+      var t=a[i]; a[i]=a[j]; a[j]=t;
+    }
+    return a;
+  }
+
+  $("start-game").addEventListener("click", function(){
+    var words;
+    if(state.deckKey === "custom"){
+      var raw = $("custom-words").value.trim();
+      words = raw.split(/[,\n]/).map(function(w){ return w.trim(); }).filter(Boolean);
+      if(words.length < 5){
+        alert("Add at least 5 words for your custom deck.");
+        return;
+      }
+    } else {
+      words = DECKS[state.deckKey].words;
+    }
+    state.words = shuffle(words);
+    state.deck = state.words.slice();
+    state.currentPlayerIdx = 0;
+    state.scores = {};
+    state.players.forEach(function(p){ state.scores[p] = 0; });
+
+    maybeRequestOrientationPermission();
+    goToPasser();
+  });
+
+  // ---------- PASSER SCREEN ----------
+  function goToPasser(){
+    hide("setup-screen"); hide("game-screen"); hide("turn-results-screen"); hide("final-screen");
+    show("passer-screen");
+    $("passer-name").textContent = state.players[state.currentPlayerIdx];
+  }
+
+  $("ready-btn").addEventListener("click", function(){
+    hide("passer-screen");
+    startTurn();
+  });
+
+  // ---------- ORIENTATION PERMISSION (iOS) ----------
+  function maybeRequestOrientationPermission(){
+    if(typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function"){
+      DeviceOrientationEvent.requestPermission().then(function(resp){
+        state.orientationEnabled = (resp === "granted");
+        bindOrientation();
+      }).catch(function(){ state.orientationEnabled = false; });
+    } else if (typeof DeviceOrientationEvent !== "undefined") {
+      state.orientationEnabled = true;
+      bindOrientation();
+    }
+  }
+
+  var orientationBound = false;
+  function bindOrientation(){
+    if(orientationBound || !state.orientationEnabled) return;
+    orientationBound = true;
+    window.addEventListener("deviceorientation", handleOrientation);
+  }
+
+  function handleOrientation(e){
+    if($("game-screen").classList.contains("hidden")) return;
+    var beta = e.beta; // front-back tilt, -180..180
+    if(beta === null || beta === undefined) return;
+    var now = Date.now();
+    if(now - state.lastTiltAction < 900) return; // debounce
+
+    // Phone held vertically against forehead ~ beta near 90.
+    // Tilt DOWN (chin toward chest) => beta decreases toward 0 => CORRECT
+    // Tilt UP (looking at ceiling) => beta increases toward 180 => SKIP
+    if(beta < 45){
+      state.lastTiltAction = now;
+      registerAnswer(true);
+    } else if (beta > 130){
+      state.lastTiltAction = now;
+      registerAnswer(false);
+    }
+  }
+
+  // ---------- TURN / GAME LOOP ----------
+  function startTurn(){
+    show("game-screen");
+    state.turnResults = [];
+    state.timeLeft = state.seconds;
+    setFlashState("neutral");
+    $("live-guesser").textContent = state.players[state.currentPlayerIdx] + " is guessing";
+    $("live-score").textContent = "0 pts";
+    $("live-timer").textContent = state.timeLeft;
+    $("tilt-banner").textContent = state.orientationEnabled
+      ? "Tilt phone down = correct · tilt up = skip"
+      : "Tap the buttons below for correct / skip";
+
+    nextWord();
+
+    if(state.timerId) clearInterval(state.timerId);
+    state.timerId = setInterval(function(){
+      state.timeLeft--;
+      $("live-timer").textContent = state.timeLeft;
+      if(state.timeLeft <= 0){
+        clearInterval(state.timerId);
+        endTurn();
+      }
+    }, 1000);
+  }
+
+  function currentWord(){ return $("live-word").textContent; }
+
+  function nextWord(){
+    if(state.deck.length === 0){
+      state.deck = shuffle(state.words);
+    }
+    var w = state.deck.pop();
+    $("live-word").textContent = w;
+  }
+
+  function setFlashState(mode){
+    var el = $("game-screen");
+    el.classList.remove("state-neutral","state-correct","state-skip");
+    el.classList.add("state-" + mode);
+  }
+
+  function registerAnswer(correct){
+    var word = currentWord();
+    state.turnResults.push({ word: word, correct: correct });
+    if(correct){
+      state.scores[state.players[state.currentPlayerIdx]]++;
+      $("live-score").textContent = state.scores[state.players[state.currentPlayerIdx]] + " pts";
+      setFlashState("correct");
+    } else {
+      setFlashState("skip");
+    }
+    setTimeout(function(){
+      if(state.timeLeft > 0){
+        setFlashState("neutral");
+        nextWord();
+      }
+    }, 420);
+  }
+
+  $("correct-btn").addEventListener("click", function(){ registerAnswer(true); });
+  $("skip-btn").addEventListener("click", function(){ registerAnswer(false); });
+
+  function endTurn(){
+    hide("game-screen");
+    show("turn-results-screen");
+    var name = state.players[state.currentPlayerIdx];
+    var correctCount = state.turnResults.filter(function(r){ return r.correct; }).length;
+    $("turn-results-title").textContent = name + " scored " + correctCount + "!";
+    $("turn-results-sub").textContent = "Here's how that round went.";
+    var wrap = $("turn-results-words");
+    wrap.innerHTML = "";
+    if(state.turnResults.length === 0){
+      wrap.innerHTML = '<p class="sub">No words seen — time ran out fast!</p>';
+    }
+    state.turnResults.forEach(function(r){
+      var row = document.createElement("div");
+      row.className = "results-word";
+      row.innerHTML = '<span>'+r.word+'</span><span class="tag '+(r.correct?"ok":"skip")+'">'+(r.correct?"Correct":"Skipped")+'</span>';
+      wrap.appendChild(row);
+    });
+  }
+
+  $("next-turn-btn").addEventListener("click", function(){
+    hide("turn-results-screen");
+    state.currentPlayerIdx++;
+    if(state.currentPlayerIdx >= state.players.length){
+      state.currentPlayerIdx = 0;
+      showFinal();
+    } else {
+      goToPasser();
+    }
+  });
+
+  function showFinal(){
+    show("final-screen");
+    var wrap = $("leaderboard");
+    wrap.innerHTML = "";
+    var ranked = state.players.slice().sort(function(a,b){ return state.scores[b]-state.scores[a]; });
+    ranked.forEach(function(name, i){
+      var row = document.createElement("div");
+      row.className = "leaderboard-row";
+      row.innerHTML = '<span><span class="rank">#'+(i+1)+'</span>'+name+'</span><span class="pts">'+state.scores[name]+' pts</span>';
+      wrap.appendChild(row);
+    });
+  }
+
+  $("play-again-btn").addEventListener("click", function(){
+    hide("final-screen");
+    state.words = shuffle(state.deckKey === "custom" ? state.words : DECKS[state.deckKey].words);
+    state.deck = state.words.slice();
+    state.currentPlayerIdx = 0;
+    state.players.forEach(function(p){ state.scores[p] = 0; });
+    goToPasser();
+  });
+
+  $("new-game-btn").addEventListener("click", function(){
+    hide("final-screen");
+    show("setup-screen");
+  });
+
+})();
+</script>
+</body>
+</html>
